@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 pub const FILE_NAME: &str = "profiles_registry.json";
 /// Default included.
-pub const MAX_PROFILES: usize = 5;
+pub const MAX_PROFILES: usize = 100;
 /// Counted in UTF-16 units, as Android's text field does.
 pub const NAME_MAX_UNITS: usize = 24;
 pub const COLOR_KEYS: [&str; 8] = [

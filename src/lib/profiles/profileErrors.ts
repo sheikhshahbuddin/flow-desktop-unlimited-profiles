@@ -23,5 +23,9 @@ const KINDS: Record<string, StringKey> = {
 export function profileErrorMessage(error: unknown, fallback: StringKey): string {
   const { kind, message } = normalizeBackendError(error);
   const key = REASONS[`${kind}:${message}`] ?? KINDS[kind] ?? fallback;
-  return key === "profiles_limit_reached" ? getString(key, 5) : getString(key);
+  if (key === "profiles_limit_reached") {
+    const limit = message.match(/up to (\d+) profiles/i)?.[1];
+    return getString(key, Number(limit ?? 100));
+  }
+  return getString(key);
 }

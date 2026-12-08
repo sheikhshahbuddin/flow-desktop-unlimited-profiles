@@ -19,3 +19,11 @@ describe("profileErrorMessage", () => {
     expect(profileErrorMessage(new Error("boom"), "profiles_switch_failed")).toBe(getString("profiles_switch_failed"));
   });
 });
+
+
+describe("profileErrorMessage profile limit", () => {
+  it("uses the numeric limit returned by the backend", () => {
+    expect(profileErrorMessage({ kind: "profileLimit", message: "You can have up to 100 profiles" }, "profiles_create_failed"))
+      .toBe(getString("profiles_limit_reached", 100));
+  });
+});

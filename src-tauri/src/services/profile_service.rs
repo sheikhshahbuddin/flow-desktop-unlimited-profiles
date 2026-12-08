@@ -1070,8 +1070,8 @@ mod tests {
             .create(&pool, request("Six", CopyParts::default()))
             .await
             .unwrap_err();
-        assert!(matches!(error, AppError::ProfileLimit(5)));
-        assert_eq!(service.list().unwrap().profiles.len(), 5);
+        assert!(matches!(error, AppError::ProfileLimit(registry::MAX_PROFILES)));
+        assert_eq!(service.list().unwrap().profiles.len(), registry::MAX_PROFILES);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
