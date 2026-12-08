@@ -1,0 +1,195 @@
+name: Unofficial 100-profile Linux builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Fork branch containing the v0.1.0-beta4 patch
+        required: true
+        type: string
+        default: unlimited-profiles
+
+permissions: {}
+
+jobs:
+  deb:
+    name: Build and verify x86_64 .deb (Ubuntu 22.04)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Check out patched source from fork
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+
+      - name: Verify x86_64 runner
+        run: test "$(uname -m)" = x86_64
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl file git pkg-config wget xdg-utils \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev libxdo-dev patchelf libfuse2 rpm \
+            gstreamer1.0-alsa gstreamer1.0-gl gstreamer1.0-libav \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-pulseaudio xvfb dbus-x11
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Install frontend dependencies and validate source
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm verify:version
+          pnpm test
+          pnpm build
+          cargo test --manifest-path src-tauri/Cargo.toml --lib the_limit_counts_default
+          cargo check --manifest-path src-tauri/Cargo.toml --target x86_64-unknown-linux-gnu
+
+      - name: Build package
+        run: >-
+          pnpm tauri build --target x86_64-unknown-linux-gnu --bundles deb
+          --config src-tauri/tauri.prerelease.conf.json
+          --config src-tauri/tauri.prerelease.linux.conf.json
+          --config src-tauri/tauri.unlimited.conf.json
+
+      - name: Verify package architecture, metadata, dependencies and startup
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb="$(find src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb -maxdepth 1 -name '*.deb' -print -quit)"
+          test -n "$deb"
+          mkdir -p dist
+          cp "$deb" dist/Flow_0.1.0-beta4_linux_amd64.deb
+          test "$(dpkg-deb -f "$deb" Architecture)" = amd64
+          test "$(dpkg-deb -f "$deb" Package)" = flow-beta
+          dpkg-deb -I "$deb"
+          dpkg-deb -c "$deb"
+          mkdir -p extracted
+          dpkg-deb -x "$deb" extracted
+          binary=extracted/usr/bin/flow-desktop-beta
+          test -x "$binary"
+          file "$binary" | tee dist/deb-binary-file.txt
+          grep -q 'x86-64' dist/deb-binary-file.txt
+          ldd "$binary" | tee dist/deb-ldd.txt
+          ! grep -q 'not found' dist/deb-ldd.txt
+          SMOKE_SECONDS=15 bash scripts/smoke-test-linux.sh "$PWD/dist/Flow_0.1.0-beta4_linux_amd64.deb"
+
+      - name: Upload .deb artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flow-beta-0.1.0-beta4-linux-amd64-deb
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  appimage:
+    name: Build and verify x86_64 AppImage (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Check out patched source from fork
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+
+      - name: Verify x86_64 runner
+        run: test "$(uname -m)" = x86_64
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl file git pkg-config wget xdg-utils \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev libxdo-dev patchelf libfuse2 rpm \
+            gstreamer1.0-alsa gstreamer1.0-gl gstreamer1.0-libav \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-plugins-bad gstreamer1.0-pulseaudio xvfb dbus-x11
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Install frontend dependencies and validate source
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm verify:version
+          pnpm test
+          pnpm build
+          cargo test --manifest-path src-tauri/Cargo.toml --lib the_limit_counts_default
+          cargo check --manifest-path src-tauri/Cargo.toml --target x86_64-unknown-linux-gnu
+
+      - name: Build AppImage
+        run: >-
+          pnpm tauri build --target x86_64-unknown-linux-gnu --bundles appimage
+          --config src-tauri/tauri.prerelease.conf.json
+          --config src-tauri/tauri.prerelease.linux.conf.json
+          --config src-tauri/tauri.unlimited.conf.json
+
+      - name: Post-process AppImage
+        run: |
+          appimage="$(find src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -print -quit)"
+          test -n "$appimage"
+          bash scripts/postprocess-appimage.sh "$appimage" x86_64
+
+      - name: Verify AppImage architecture and startup
+        shell: bash
+        run: |
+          set -euo pipefail
+          appimage="$(find src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage -maxdepth 1 -name '*.AppImage' -print -quit)"
+          test -n "$appimage"
+          mkdir -p dist
+          cp "$appimage" dist/Flow_0.1.0-beta4_linux_amd64.AppImage
+          chmod +x dist/Flow_0.1.0-beta4_linux_amd64.AppImage
+          file dist/Flow_0.1.0-beta4_linux_amd64.AppImage | tee dist/appimage-file.txt
+          grep -q 'x86-64' dist/appimage-file.txt
+          APPIMAGE_EXTRACT_AND_RUN=1 dist/Flow_0.1.0-beta4_linux_amd64.AppImage --appimage-extract >/dev/null
+          binary="$(find squashfs-root -type f -path '*/usr/bin/flow-desktop-beta' -print -quit)"
+          test -n "$binary"
+          file "$binary" | tee dist/appimage-binary-file.txt
+          grep -q 'x86-64' dist/appimage-binary-file.txt
+          SMOKE_SECONDS=15 bash scripts/smoke-test-linux.sh "$PWD/dist/Flow_0.1.0-beta4_linux_amd64.AppImage"
+
+      - name: Upload AppImage artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flow-beta-0.1.0-beta4-linux-amd64-appimage
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
