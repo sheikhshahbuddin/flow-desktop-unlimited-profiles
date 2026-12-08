@@ -5,7 +5,7 @@
   },
   "plugins": {
     "updater": {
-      "endpoints": ["http://127.0.0.1:9/latest.json"]
+      "endpoints": ["https://127.0.0.1:9/latest.json"]
     }
   }
 }
